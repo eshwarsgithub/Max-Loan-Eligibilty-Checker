@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>EMI — Max Loan Eligibility</title>
+  <style>
+    :root{
+      --bg:#f6f8fa;
+      --card:#ffffff;
+      --muted:#6b7280;
+      --accent:#0366d6;
+      --text:#0f1724;
+      --soft-border:#e6eef6;
+      --container-max:920px;
+    }
+
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial;color:var(--text);background:linear-gradient(180deg,var(--bg) 0%, #eef3f7 100%)}
+
+    /* Responsive container */
+    .wrap{max-width:var(--container-max);width:clamp(320px,92%,var(--container-max));margin:28px auto;padding:18px}
+
+    .card{background:var(--card);border:1px solid var(--soft-border);padding:20px;border-radius:12px;box-shadow:0 6px 22px rgba(15,23,36,0.06);display:flex;flex-direction:column;gap:14px}
+
+    .card-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+    .card-header .title{font-weight:700}
+
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:8px}
+    input[type=number]{width:100%;padding:12px;border-radius:10px;border:1px solid #e6edf3;background:#fbfdff;color:var(--text);font-size:15px;box-sizing:border-box}
+
+    .big{font-size:28px;font-weight:800;margin-top:8px}
+    .muted{color:var(--muted);font-size:13px}
+    .small{font-size:12px;color:var(--muted)}
+    .note{margin-top:10px;color:var(--muted);font-size:13px}
+
+    .watermark{position:fixed;right:12px;bottom:12px;opacity:0.06;pointer-events:none;width:220px;max-width:30%}
+
+    .actions{display:flex;gap:10px;margin-top:12px}
+    .btn{background:var(--accent);color:#fff;padding:10px 14px;border-radius:10px;border:none;cursor:pointer}
+
+    /* Rows and spacing */
+    .form-row{display:flex;flex-direction:column;gap:10px}
+    .result-row{display:flex;flex-direction:column}
+
+    /* Smaller screens tweaks */
+    @media (max-width:720px){
+      .wrap{padding:14px;margin:18px auto}
+      .card{padding:16px}
+      .big{font-size:22px}
+      .watermark{width:140px;opacity:0.04}
+      .actions{flex-direction:column;align-items:stretch}
+    }
+
+    @media (max-width:420px){
+      .big{font-size:20px}
+      .watermark{display:none}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="card-header">
+        <div class="title">Max Loan Eligibility</div>
+        <div class="small muted">Instant • Minimal</div>
+      </div>
+
+      <div class="form-row">
+        <label for="gross">Enter Gross monthly salary (₹)</label>
+        <input id="gross" type="number" min="0" step="100" placeholder="e.g. 175000" inputmode="numeric" aria-label="Gross monthly salary" />
+
+        
+
+      <div class="result-row">
+        <div class="muted">Eligible EMI (monthly)</div>
+        <div class="big" id="eligibleEmi">₹0</div>
+      </div>
+
+      <div class="result-row">
+        <div class="muted">Max loan (approx)</div>
+        <div class="big" id="maxLoan">₹0</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;color:var(--muted);font-size:13px">Note: This tool provides an indicative maximum loan amount based on a simple FOIR rule.</div>
+  </div>
+
+  <img class="watermark" src="/mnt/data/1765F392-8A04-40B2-942B-2078E4C1839F.png" alt="" />
+
+<script>
+  // Defaults (hidden)
+  const DEFAULT_FOIR = 50; // percent
+  const DEFAULT_TENURE_YEARS = 20; // years
+  const DEFAULT_RATE = 8.5; // annual percent
+
+  function monthlyRate(annual) { return annual/12/100; }
+  function maxLoanFromEligibleEMI(E, annualRate, months) {
+    const r = monthlyRate(annualRate);
+    if (r === 0) return E * months;
+    const x = Math.pow(1 + r, months);
+    return E * (x - 1) / (r * x);
+  }
+  function fmt(v) { return '₹' + Number(v || 0).toLocaleString('en-IN', {maximumFractionDigits:0}); }
+
+  const grossEl = document.getElementById('gross');
+  const eligibleEmiEl = document.getElementById('eligibleEmi');
+  const maxLoanEl = document.getElementById('maxLoan');
+  const downloadJson = document.getElementById('downloadJson');
+  const resetBtn = document.getElementById('resetBtn');
+
+  function computeAndRender(){
+    const gross = Math.max(0, Number(grossEl.value) || 0);
+    // eligible EMI = FOIR% * gross (no obligations considered)
+    const eligibleEMI = (DEFAULT_FOIR/100) * gross;
+    const months = DEFAULT_TENURE_YEARS * 12;
+    const maxLoan = maxLoanFromEligibleEMI(eligibleEMI, DEFAULT_RATE, months);
+
+    eligibleEmiEl.textContent = fmt(Math.round(eligibleEMI));
+    maxLoanEl.textContent = fmt(Math.round(maxLoan));
+
+    // persist gross only
+    try { localStorage.setItem('emi_max_gross', String(gross)); } catch(e){}
+  }
+
+  grossEl.addEventListener('input', computeAndRender);
+
+  // init from saved value
+  (function(){
+    try{
+      const saved = localStorage.getItem('emi_max_gross');
+      if(saved) grossEl.value = Number(saved);
+    }catch(e){}
+    computeAndRender();
+  })();
+
+  downloadJson.addEventListener('click', ()=>{
+    const gross = Math.max(0, Number(grossEl.value) || 0);
+    const eligibleEMI = (DEFAULT_FOIR/100) * gross;
+    const months = DEFAULT_TENURE_YEARS * 12;
+    const maxLoan = maxLoanFromEligibleEMI(eligibleEMI, DEFAULT_RATE, months);
+    const payload = { gross, eligibleEMI: Math.round(eligibleEMI), maxLoan: Math.round(maxLoan), foir: DEFAULT_FOIR, tenureYears: DEFAULT_TENURE_YEARS, rate: DEFAULT_RATE };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'emi_max_loan.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  });
+
+  resetBtn.addEventListener('click', ()=>{ grossEl.value=''; computeAndRender(); try{ localStorage.removeItem('emi_max_gross'); }catch(e){} });
+</script>
+</body>
+</html>
